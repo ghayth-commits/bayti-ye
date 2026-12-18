@@ -1,0 +1,1103 @@
+‏#!/usr/bin/env bash
+‏set -euo pipefail
+
+‏mkdir -p bayti && cd bayti
+
+‏mkdir -p public/icons public/images/{brand,sections,icons,_placeholders} \
+‏  'src/app/api/auth/send-otp' 'src/app/api/auth/verify-otp' 'src/app/api/auth/me' \
+‏  'src/app/api/contact/[storeId]' \
+‏  'src/app/api/stores/[id]' \
+‏  'src/app/api/products/[id]' \
+‏  'src/app/api/reviews' 'src/app/api/reports' \
+‏  'src/app/api/admin/stores/[id]/approve' 'src/app/api/admin/stores/[id]/reject' \
+‏  'src/app/api/admin/reports' 'src/app/api/admin/categories' \
+‏  'src/app/search' 'src/app/store/[id]' 'src/app/product/[id]' \
+‏  'src/app/login' 'src/app/account' 'src/app/offline' \
+‏  'src/app/dashboard/store/new' 'src/app/dashboard/products/new' \
+‏  'src/app/admin' \
+‏  'src/components/layout' 'src/components/ui' 'src/components/home' \
+‏  'src/components/store' 'src/components/product' 'src/components/dashboard' \
+‏  'src/lib/supabase' 'src/lib/auth' 'src/lib/validation' \
+‏  'src/config' 'src/content' 'src/styles' \
+‏  'supabase/migrations' 'docs'
+
+‏# ======================== ROOT CONFIGS ========================
+‏cat > package.json << 'EOF'
+{
+‏  "name": "bayti",
+‏  "version": "1.0.0",
+‏  "private": true,
+‏  "scripts": {
+‏    "dev": "next dev",
+‏    "build": "next build",
+‏    "start": "next start",
+‏    "lint": "next lint"
+  },
+‏  "dependencies": {
+‏    "@supabase/ssr": "^0.5.1",
+‏    "@supabase/supabase-js": "^2.45.4",
+‏    "clsx": "^2.1.1",
+‏    "jose": "^5.9.2",
+‏    "next": "15.0.3",
+‏    "react": "19.0.0",
+‏    "react-dom": "19.0.0"
+  },
+‏  "devDependencies": {
+‏    "autoprefixer": "^10.4.20",
+‏    "postcss": "^8.4.47",
+‏    "tailwindcss": "^3.4.14"
+  }
+}
+‏EOF
+
+‏cat > next.config.js << 'EOF'
+‏/** @type {import('next').NextConfig} */
+‏const nextConfig = {
+‏  images: {
+‏    remotePatterns: [{ protocol: 'https', hostname: '*.supabase.co' }],
+  },
+‏  experimental: { serverActions: { bodySizeLimit: '3mb' } },
+};
+‏module.exports = nextConfig;
+‏EOF
+
+‏cat > tailwind.config.js << 'EOF'
+‏/** @type {import('tailwindcss').Config} */
+‏module.exports = {
+‏  content: ['./src/**/*.{js,jsx}'],
+‏  theme: {
+‏    extend: {
+‏      colors: {
+‏        primary: 'rgb(var(--color-primary-rgb) / <alpha-value>)',
+‏        bg: 'rgb(var(--color-bg-rgb) / <alpha-value>)',
+‏        surface: 'rgb(var(--color-surface-rgb) / <alpha-value>)',
+‏        text: 'rgb(var(--color-text-rgb) / <alpha-value>)',
+‏        muted: 'rgb(var(--color-muted-rgb) / <alpha-value>)',
+‏        border: 'rgb(var(--color-border-rgb) / <alpha-value>)',
+‏        danger: 'rgb(var(--color-danger-rgb) / <alpha-value>)',
+‏        success: 'rgb(var(--color-success-rgb) / <alpha-value>)',
+      },
+‏      fontFamily: { sans: ['var(--font-sans)'] },
+    },
+  },
+‏  plugins: [],
+};
+‏EOF
+
+‏cat > postcss.config.js << 'EOF'
+‏module.exports = { plugins: { tailwindcss: {}, autoprefixer: {} } };
+‏EOF
+
+‏cat > .env.example << 'EOF'
+‏NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+‏NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY
+‏SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+‏JWT_SECRET=change_me_to_64_random_chars
+‏JWT_EXPIRES_DAYS=30
+‏IP_SALT=change_me_to_random_string
+‏NODE_ENV=development
+‏OTP_DEV_MODE=true
+‏EOF
+
+‏cat > .gitignore << 'EOF'
+‏node_modules/
+‏.next/
+‏out/
+‏.env
+‏.env.local
+‏.env*.local
+‏.DS_Store
+‏*.log
+‏.vercel
+‏coverage/
+‏EOF
+
+‏cat > public/robots.txt << 'EOF'
+‏User-agent: *
+‏Allow: /
+‏Disallow: /admin
+‏Disallow: /dashboard
+‏Disallow: /api
+‏EOF
+
+‏cat > public/manifest.json << 'EOF'
+{
+‏  "name": "بيتي",
+‏  "short_name": "بيتي",
+‏  "description": "سوق المشاريع المنزلية في صنعاء",
+‏  "start_url": "/",
+‏  "display": "standalone",
+‏  "dir": "rtl",
+‏  "lang": "ar",
+‏  "background_color": "#fafafa",
+‏  "theme_color": "#fafafa",
+‏  "icons": [
+‏    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+‏    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
+‏EOF
+
+‏cat > public/sw.js << 'EOF'
+‏const CACHE = 'bayti-v1';
+‏const STATIC = ['/', '/offline', '/manifest.json'];
+‏self.addEventListener('install', (event) => {
+‏  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(STATIC)).then(() => self.skipWaiting()));
+});
+‏self.addEventListener('activate', (event) => {
+‏  event.waitUntil(
+‏    caches.keys().then((keys) =>
+‏      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
+‏    ).then(() => self.clients.claim())
+  );
+});
+‏self.addEventListener('fetch', (event) => {
+‏  const { request } = event;
+‏  const url = new URL(request.url);
+‏  if (request.method !== 'GET') return;
+‏  if (url.pathname.startsWith('/api/')) {
+‏    event.respondWith(fetch(request).catch(() => caches.match(request)));
+‏    return;
+  }
+‏  event.respondWith(
+‏    caches.match(request).then((cached) => {
+‏      const fetchPromise = fetch(request).then((res) => {
+‏        if (res.ok && res.type === 'basic') {
+‏          const clone = res.clone();
+‏          caches.open(CACHE).then((c) => c.put(request, clone));
+        }
+‏        return res;
+‏      }).catch(() => cached || caches.match('/offline'));
+‏      return cached || fetchPromise;
+    })
+  );
+});
+‏EOF
+
+‏# ======================== SQL MIGRATION ========================
+‏cat > supabase/migrations/0001_init.sql << 'EOF'
+‏create extension if not exists "pgcrypto";
+
+‏create or replace function set_updated_at()
+‏returns trigger language plpgsql as $$
+‏begin
+‏  new.updated_at = now();
+‏  return new;
+‏end $$;
+
+‏create or replace function generate_slug(input text)
+‏returns text language sql immutable as $$
+‏  select trim(both '-' from
+‏    regexp_replace(lower(coalesce(input, '')), '[^a-z0-9\u0600-\u06FF]+', '-', 'g')
+  );
+$$;
+
+‏create table users (
+‏  id uuid primary key default gen_random_uuid(),
+‏  phone text unique not null,
+‏  name text,
+‏  avatar_url text,
+‏  role text not null default 'user' check (role in ('user','admin')),
+‏  is_active boolean not null default true,
+‏  created_at timestamptz not null default now(),
+‏  updated_at timestamptz not null default now()
+);
+‏create trigger trg_users_updated before update on users
+‏  for each row execute function set_updated_at();
+‏alter table users enable row level security;
+‏create policy "users_self_select" on users for select using (auth.uid() = id);
+‏create policy "users_self_update" on users for update using (auth.uid() = id);
+
+‏create table otp_codes (
+‏  id uuid primary key default gen_random_uuid(),
+‏  phone text not null,
+‏  code text not null,
+‏  expires_at timestamptz not null,
+‏  consumed_at timestamptz,
+‏  attempts int not null default 0,
+‏  created_at timestamptz not null default now()
+);
+‏create index idx_otp_phone_created on otp_codes(phone, created_at desc);
+‏alter table otp_codes enable row level security;
+
+‏create table categories (
+‏  id uuid primary key default gen_random_uuid(),
+‏  slug text unique not null,
+‏  name_ar text not null,
+‏  name_en text,
+‏  icon text,
+‏  sort_order int not null default 0,
+‏  is_active boolean not null default true,
+‏  created_at timestamptz not null default now()
+);
+‏alter table categories enable row level security;
+‏create policy "categories_public_read" on categories for select using (is_active = true);
+
+‏create table subscriptions (
+‏  id uuid primary key default gen_random_uuid(),
+‏  name text unique not null check (name in ('free','pro','premium')),
+‏  price_yer int not null default 0,
+‏  features jsonb not null default '{}'::jsonb,
+‏  created_at timestamptz not null default now()
+);
+‏alter table subscriptions enable row level security;
+‏create policy "subscriptions_public_read" on subscriptions for select using (true);
+
+‏create table stores (
+‏  id uuid primary key default gen_random_uuid(),
+‏  owner_id uuid not null references users(id) on delete cascade,
+‏  name text not null,
+‏  slug text unique not null,
+‏  description text,
+‏  cover_url text,
+‏  avatar_url text,
+‏  whatsapp_number text not null,
+‏  category_id uuid references categories(id) on delete set null,
+‏  status text not null default 'pending' check (status in ('pending','published','rejected','suspended')),
+‏  is_verified boolean not null default false,
+‏  is_new boolean not null default true,
+‏  subscription_id uuid references subscriptions(id) on delete set null,
+‏  subscription_expires_at timestamptz,
+‏  views_count int not null default 0,
+‏  clicks_count int not null default 0,
+‏  rating_avg numeric(3,2) not null default 0,
+‏  rating_count int not null default 0,
+‏  rejection_reason text,
+‏  created_at timestamptz not null default now(),
+‏  updated_at timestamptz not null default now()
+);
+‏create index idx_stores_status on stores(status);
+‏create index idx_stores_category on stores(category_id);
+‏create index idx_stores_owner on stores(owner_id);
+‏create trigger trg_stores_updated before update on stores
+‏  for each row execute function set_updated_at();
+‏alter table stores enable row level security;
+‏create policy "stores_owner_all" on stores for all using (auth.uid() = owner_id);
+
+‏create table products (
+‏  id uuid primary key default gen_random_uuid(),
+‏  store_id uuid not null references stores(id) on delete cascade,
+‏  name text not null,
+‏  description text,
+‏  price_yer int not null default 0,
+‏  image_url text,
+‏  category_id uuid references categories(id) on delete set null,
+‏  is_active boolean not null default true,
+‏  views_count int not null default 0,
+‏  created_at timestamptz not null default now(),
+‏  updated_at timestamptz not null default now()
+);
+‏create index idx_products_store on products(store_id);
+‏create index idx_products_active on products(is_active) where is_active = true;
+‏create trigger trg_products_updated before update on products
+‏  for each row execute function set_updated_at();
+‏alter table products enable row level security;
+‏create policy "products_owner_all" on products for all using (
+‏  exists (select 1 from stores s where s.id = products.store_id and s.owner_id = auth.uid())
+);
+
+‏create table reviews (
+‏  id uuid primary key default gen_random_uuid(),
+‏  store_id uuid not null references stores(id) on delete cascade,
+‏  user_id uuid not null references users(id) on delete cascade,
+‏  product_id uuid references products(id) on delete cascade,
+‏  rating int not null check (rating between 1 and 5),
+‏  comment text,
+‏  created_at timestamptz not null default now()
+);
+‏create unique index uq_reviews_store_user_product on reviews (store_id, user_id, coalesce(product_id, '00000000-0000-0000-0000-000000000000'::uuid));
+‏alter table reviews enable row level security;
+‏create policy "reviews_public_read" on reviews for select using (true);
+‏create policy "reviews_auth_insert" on reviews for insert with check (auth.uid() = user_id);
+‏create policy "reviews_owner_delete" on reviews for delete using (auth.uid() = user_id);
+
+‏create or replace function refresh_store_rating()
+‏returns trigger language plpgsql as $$
+‏declare
+‏  sid uuid;
+‏  cnt int;
+‏  avg numeric;
+‏begin
+‏  sid := coalesce(new.store_id, old.store_id);
+‏  select count(*), coalesce(avg(rating),0) into cnt, avg
+‏    from reviews where store_id = sid;
+‏  update stores
+‏    set rating_count = cnt,
+‏        rating_avg = round(avg, 2),
+‏        is_verified = (cnt >= 5 and avg >= 4)
+‏    where id = sid;
+‏  return coalesce(new, old);
+‏end $$;
+‏create trigger trg_reviews_refresh after insert or update or delete on reviews
+‏  for each row execute function refresh_store_rating();
+
+‏create table reports (
+‏  id uuid primary key default gen_random_uuid(),
+‏  reporter_id uuid not null references users(id) on delete cascade,
+‏  store_id uuid references stores(id) on delete cascade,
+‏  product_id uuid references products(id) on delete cascade,
+‏  reason text not null,
+‏  details text,
+‏  status text not null default 'open' check (status in ('open','resolved','dismissed')),
+‏  resolved_by uuid references users(id) on delete set null,
+‏  resolved_at timestamptz,
+‏  created_at timestamptz not null default now()
+);
+‏alter table reports enable row level security;
+‏create policy "reports_auth_insert" on reports for insert with check (auth.uid() = reporter_id);
+‏create policy "reports_admin_read" on reports for select using (
+‏  exists (select 1 from users u where u.id = auth.uid() and u.role = 'admin')
+);
+
+‏create table banners (
+‏  id uuid primary key default gen_random_uuid(),
+‏  store_id uuid references stores(id) on delete cascade,
+‏  image_url text not null,
+‏  link_url text,
+‏  position int not null default 0,
+‏  starts_at timestamptz,
+‏  ends_at timestamptz,
+‏  is_active boolean not null default true,
+‏  created_at timestamptz not null default now()
+);
+‏alter table banners enable row level security;
+‏create policy "banners_public_read" on banners for select using (is_active = true);
+
+‏create table contact_clicks (
+‏  id uuid primary key default gen_random_uuid(),
+‏  store_id uuid not null references stores(id) on delete cascade,
+‏  product_id uuid references products(id) on delete set null,
+‏  user_id uuid references users(id) on delete set null,
+‏  ip_hash text,
+‏  user_agent text,
+‏  clicked_at timestamptz not null default now()
+);
+‏create index idx_clicks_store on contact_clicks(store_id, clicked_at desc);
+‏alter table contact_clicks enable row level security;
+
+‏create table store_views (
+‏  id uuid primary key default gen_random_uuid(),
+‏  store_id uuid not null references stores(id) on delete cascade,
+‏  ip_hash text,
+‏  viewed_at timestamptz not null default now()
+);
+‏alter table store_views enable row level security;
+
+‏create or replace view stores_public with (security_invoker = true) as
+‏select id, owner_id, name, slug, description, cover_url, avatar_url,
+‏  category_id, status, is_verified, is_new, subscription_id,
+‏  subscription_expires_at, views_count, clicks_count, rating_avg,
+‏  rating_count, rejection_reason, created_at, updated_at
+‏from stores
+‏where status = 'published';
+‏grant select on stores_public to anon, authenticated;
+‏EOF
+
+‏# ======================== CONFIG ========================
+‏cat > src/config/site.js << 'EOF'
+‏export const CONFIG = {
+‏  appName: 'بيتي',
+‏  appNameEn: 'BAYTI',
+‏  locale: 'ar-YE',
+‏  currency: 'ر.ي',
+‏  countryCode: '967',
+‏  timezone: 'Asia/Aden',
+‏  limits: {
+‏    maxImageSizeMB: 2,
+‏    maxStoreImages: 2,
+‏    maxProductsPerStore: 100,
+‏    otpExpiryMinutes: 5,
+‏    otpMaxAttempts: 5,
+‏    otpResendCooldownSeconds: 60,
+‏    contactRateLimit: 10,
+‏    contactRateWindowSeconds: 60,
+‏    storeNameMaxLength: 60,
+‏    productNameMaxLength: 80,
+‏    descriptionMaxLength: 500,
+‏    reviewCommentMaxLength: 500,
+  },
+‏  pagination: {
+‏    homeFeaturedLimit: 6,
+‏    homeMostOrderedLimit: 8,
+‏    searchPageSize: 12,
+‏    storeProductsLimit: 24,
+  },
+‏  payments: { enabled: false, currency: 'YER' },
+‏  features: { freeTrialMonths: 3, reviewsEnabled: true, reportsEnabled: true, bannersEnabled: true },
+‏  home: { heroImage: '/images/brand/hero-placeholder.webp', categoriesLimit: 10 },
+};
+‏export default CONFIG;
+‏EOF
+
+‏cat > src/config/plans.js << 'EOF'
+‏export const PLANS = {
+‏  free: { id: 'free', nameAr: 'مجاني', priceYer: 0,
+‏    features: { featured: false, verifiedBadge: false, searchPriority: 0, homeBanner: false, analytics: false } },
+‏  pro: { id: 'pro', nameAr: 'احترافي', priceYer: 2500,
+‏    features: { featured: true, verifiedBadge: true, searchPriority: 1, homeBanner: false, analytics: true } },
+‏  premium: { id: 'premium', nameAr: 'مميز', priceYer: 6000,
+‏    features: { featured: true, verifiedBadge: true, searchPriority: 2, homeBanner: true, analytics: true } },
+};
+‏export default PLANS;
+‏EOF
+
+‏# ======================== STYLES ========================
+‏cat > src/styles/variables.css << 'EOF'
+‏:root {
+‏  --color-primary-rgb: 51 51 51;
+‏  --color-bg-rgb: 250 250 250;
+‏  --color-surface-rgb: 255 255 255;
+‏  --color-text-rgb: 31 31 31;
+‏  --color-muted-rgb: 115 115 115;
+‏  --color-border-rgb: 229 229 229;
+‏  --color-danger-rgb: 185 28 28;
+‏  --color-success-rgb: 22 163 74;
+‏  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans Arabic', sans-serif;
+‏  --radius-sm: 6px;
+‏  --radius-md: 10px;
+‏  --radius-lg: 16px;
+‏  --radius-full: 9999px;
+‏  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
+‏  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08);
+}
+‏EOF
+
+‏# ======================== CONTENT ========================
+‏cat > src/content/ar.json << 'EOF'
+{
+‏  "brand": { "name": "بيتي", "tagline": "سوق المشاريع المنزلية في صنعاء" },
+‏  "nav": { "home": "الرئيسية", "search": "بحث", "dashboard": "لوحتي", "admin": "الإدارة", "login": "دخول", "account": "حسابي", "logout": "خروج", "newStore": "متجر جديد", "newProduct": "منتج جديد" },
+‏  "home": { "heroTitle": "اكتشف مشاريع منزلية حولك", "heroSubtitle": "معجنات، مطبوخات، كوكيز، ملابس، وعبايات — كل شيء من بيوت صنعاء", "searchPlaceholder": "ابحث عن متجر أو منتج...", "categoriesTitle": "الأقسام", "featuredTitle": "متاجر مميزة", "mostOrderedTitle": "الأكثر طلباً", "empty": "لا توجد متاجر بعد" },
+‏  "search": { "title": "البحث", "placeholder": "ابحث...", "filterCategory": "القسم", "allCategories": "كل الأقسام", "minPrice": "أقل سعر", "maxPrice": "أعلى سعر", "apply": "تطبيق", "clear": "مسح", "noResults": "لا توجد نتائج" },
+‏  "store": { "new": "جديد", "verified": "موثوق", "products": "المنتجات", "reviews": "التقييمات", "noProducts": "لا توجد منتجات بعد", "noReviews": "لا توجد تقييمات بعد", "about": "عن المتجر", "contact": "تواصل / اطلب", "report": "إبلاغ", "back": "رجوع" },
+‏  "product": { "price": "السعر", "category": "القسم", "contact": "تواصل / اطلب", "description": "الوصف", "reviews": "التقييمات", "noReviews": "لا توجد تقييمات بعد", "back": "رجوع" },
+‏  "contact": { "loading": "جاري التحضير...", "error": "تعذر الاتصال. تأكد من تسجيل الدخول وحاول مرة أخرى.", "rateLimited": "عدد كبير من الطلبات. انتظر دقيقة.", "unauthorized": "يجب تسجيل الدخول أولاً." },
+‏  "auth": { "title": "تسجيل الدخول", "phoneLabel": "رقم الجوال", "phonePlaceholder": "7XXXXXXXX", "sendOtp": "إرسال الكود", "codeLabel": "رمز التحقق", "codePlaceholder": "6 أرقام", "verify": "تأكيد", "resend": "إعادة الإرسال", "changePhone": "تغيير الرقم", "success": "تم تسجيل الدخول", "error": "حدث خطأ. حاول مرة أخرى.", "invalidPhone": "رقم غير صحيح — ابدأ بـ 7 ثم 8 أرقام.", "invalidCode": "رمز التحقق غير صحيح أو منتهي." },
+‏  "account": { "title": "حسابي", "name": "الاسم", "avatar": "الصورة", "save": "حفظ", "saved": "تم الحفظ" },
+‏  "dashboard": { "title": "لوحة التحكم", "welcome": "مرحباً", "stats": { "views": "المشاهدات", "clicks": "النقرات", "rating": "التقييم", "products": "المنتجات" }, "noStoreTitle": "ليس لديك متجر بعد", "noStoreBody": "أنشئ متجرك الأول وابدأ البيع.", "createStore": "إنشاء متجر", "manageStore": "إدارة المتجر", "manageProducts": "إدارة المنتجات", "storeStatus": { "pending": "قيد المراجعة", "published": "منشور", "rejected": "مرفوض", "suspended": "موقوف" } },
+‏  "storeForm": { "title": "إنشاء متجر جديد", "name": "اسم المتجر", "description": "الوصف", "category": "القسم", "whatsapp": "رقم واتساب", "whatsappHint": "بصيغة 9677XXXXXXXX", "cover": "صورة الغلاف", "avatar": "صورة المتجر", "submit": "إرسال للمراجعة", "success": "تم إرسال متجرك للمراجعة", "error": "تعذر إنشاء المتجر" },
+‏  "productForm": { "title": "إضافة منتج", "name": "اسم المنتج", "description": "الوصف", "price": "السعر", "category": "القسم", "image": "صورة المنتج", "submit": "حفظ", "success": "تم حفظ المنتج", "error": "تعذر حفظ المنتج" },
+‏  "admin": { "title": "لوحة الإدارة", "stores": "المتاجر", "reports": "البلاغات", "categories": "الأقسام", "plans": "الباقات", "approve": "قبول", "reject": "رفض", "suspend": "إيقاف", "reason": "السبب", "status": "الحالة", "actions": "إجراءات", "addCategory": "إضافة قسم", "categoryNameAr": "الاسم بالعربية", "categorySlug": "المعرف", "categoryIcon": "الأيقونة", "save": "حفظ", "delete": "حذف" },
+‏  "common": { "loading": "جاري التحميل...", "error": "حدث خطأ", "empty": "لا يوجد شيء هنا", "save": "حفظ", "cancel": "إلغاء", "confirm": "تأكيد", "close": "إغلاق", "search": "بحث", "yes": "نعم", "no": "لا", "back": "رجوع" },
+‏  "offline": { "title": "لا يوجد اتصال", "body": "تحقق من اتصالك بالإنترنت وحاول مرة أخرى.", "retry": "إعادة المحاولة" },
+‏  "footer": { "about": "عن بيتي", "rights": "جميع الحقوق محفوظة" }
+}
+‏EOF
+
+‏# ======================== LIB ========================
+‏cat > src/lib/supabase/client.js << 'EOF'
+‏'use client';
+‏import { createBrowserClient } from '@supabase/ssr';
+‏export function getSupabaseClient() {
+‏  return createBrowserClient(
+‏    process.env.NEXT_PUBLIC_SUPABASE_URL,
+‏    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  );
+}
+‏EOF
+
+‏cat > src/lib/supabase/server.js << 'EOF'
+‏import { createServerClient } from '@supabase/ssr';
+‏import { cookies } from 'next/headers';
+‏export async function getSupabaseServer() {
+‏  const cookieStore = await cookies();
+‏  return createServerClient(
+‏    process.env.NEXT_PUBLIC_SUPABASE_URL,
+‏    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    {
+‏      cookies: {
+‏        getAll: () => cookieStore.getAll(),
+‏        setAll: (list) => {
+‏          try { list.forEach(({ name, value, options }) => cookieStore.set(name, value, options)); } catch {}
+        },
+      },
+    }
+  );
+}
+‏EOF
+
+‏cat > src/lib/supabase/admin.js << 'EOF'
+‏import { createClient } from '@supabase/supabase-js';
+‏let cached;
+‏export function getAdminClient() {
+‏  if (cached) return cached;
+‏  cached = createClient(
+‏    process.env.NEXT_PUBLIC_SUPABASE_URL,
+‏    process.env.SUPABASE_SERVICE_ROLE_KEY,
+‏    { auth: { persistSession: false, autoRefreshToken: false } }
+  );
+‏  return cached;
+}
+‏EOF
+
+‏cat > src/lib/auth/jwt.js << 'EOF'
+‏import { SignJWT, jwtVerify } from 'jose';
+‏const secret = () => new TextEncoder().encode(process.env.JWT_SECRET);
+‏const expiresDays = () => Number(process.env.JWT_EXPIRES_DAYS || 30);
+‏export async function signToken(payload) {
+‏  return await new SignJWT(payload)
+‏    .setProtectedHeader({ alg: 'HS256' }).setIssuedAt()
+‏    .setExpirationTime(`${expiresDays()}d`).sign(secret());
+}
+‏export async function verifyToken(token) {
+‏  try { const { payload } = await jwtVerify(token, secret()); return payload; } catch { return null; }
+}
+‏export const TOKEN_COOKIE = 'bayti_token';
+‏EOF
+
+‏cat > src/lib/auth/session.js << 'EOF'
+‏import { cookies } from 'next/headers';
+‏import { verifyToken, TOKEN_COOKIE } from './jwt';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏export async function getSessionUser() {
+‏  const cookieStore = await cookies();
+‏  const token = cookieStore.get(TOKEN_COOKIE)?.value;
+‏  if (!token) return null;
+‏  const payload = await verifyToken(token);
+‏  if (!payload?.sub) return null;
+‏  const admin = getAdminClient();
+‏  const { data } = await admin.from('users')
+‏    .select('id, phone, name, avatar_url, role, is_active')
+‏    .eq('id', payload.sub).single();
+‏  if (!data || !data.is_active) return null;
+‏  return data;
+}
+‏export async function requireUser() {
+‏  const user = await getSessionUser();
+‏  if (!user) throw new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
+‏  return user;
+}
+‏export async function requireAdmin() {
+‏  const user = await getSessionUser();
+‏  if (!user || user.role !== 'admin') {
+‏    throw new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 });
+  }
+‏  return user;
+}
+‏EOF
+
+‏cat > src/lib/auth/otp.js << 'EOF'
+‏import crypto from 'crypto';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { CONFIG } from '@/config/site';
+‏export function normalizePhone(input) {
+‏  const digits = String(input || '').replace(/\D/g, '');
+‏  if (digits.startsWith('967')) return digits;
+‏  if (digits.startsWith('0')) return `967${digits.slice(1)}`;
+‏  if (digits.startsWith('7') && digits.length === 9) return `967${digits}`;
+‏  return null;
+}
+‏export function isValidYemeniPhone(phone) { return /^9677\d{8}$/.test(phone || ''); }
+‏export function generateOtp() { return String(crypto.randomInt(100000, 999999)); }
+‏export async function createOtp(phone) {
+‏  const admin = getAdminClient();
+‏  const code = generateOtp();
+‏  const expiresAt = new Date(Date.now() + CONFIG.limits.otpExpiryMinutes * 60_000);
+‏  const { error } = await admin.from('otp_codes').insert({ phone, code, expires_at: expiresAt.toISOString() });
+‏  if (error) throw error;
+‏  return { code, expiresAt };
+}
+‏export async function verifyOtp(phone, code) {
+‏  const admin = getAdminClient();
+‏  const { data: rows } = await admin.from('otp_codes').select('*')
+‏    .eq('phone', phone).is('consumed_at', null)
+‏    .order('created_at', { ascending: false }).limit(1);
+‏  const row = rows?.[0];
+‏  if (!row) return { ok: false, reason: 'not_found' };
+‏  if (new Date(row.expires_at) < new Date()) return { ok: false, reason: 'expired' };
+‏  if (row.attempts >= CONFIG.limits.otpMaxAttempts) return { ok: false, reason: 'too_many_attempts' };
+‏  if (row.code !== code) {
+‏    await admin.from('otp_codes').update({ attempts: row.attempts + 1 }).eq('id', row.id);
+‏    return { ok: false, reason: 'invalid' };
+  }
+‏  await admin.from('otp_codes').update({ consumed_at: new Date().toISOString() }).eq('id', row.id);
+‏  return { ok: true };
+}
+‏EOF
+
+‏cat > src/lib/whatsapp.js << 'EOF'
+‏import { CONFIG } from '@/config/site';
+‏export function buildWaLink(phone) {
+‏  const digits = String(phone || '').replace(/\D/g, '');
+‏  const normalized = digits.startsWith(CONFIG.countryCode) ? digits : `${CONFIG.countryCode}${digits}`;
+‏  return `https://wa.me/${normalized}`;
+}
+‏EOF
+
+‏cat > src/lib/rateLimit.js << 'EOF'
+‏const buckets = new Map();
+‏export async function checkRateLimit(key, limit, windowSeconds) {
+‏  const now = Date.now();
+‏  const windowMs = windowSeconds * 1000;
+‏  const entry = buckets.get(key) || { hits: [] };
+‏  entry.hits = entry.hits.filter((t) => now - t < windowMs);
+‏  if (entry.hits.length >= limit) { buckets.set(key, entry); return false; }
+‏  entry.hits.push(now);
+‏  buckets.set(key, entry);
+‏  return true;
+}
+‏EOF
+
+‏cat > src/lib/upload.js << 'EOF'
+‏'use client';
+‏import { getSupabaseClient } from '@/lib/supabase/client';
+‏import { CONFIG } from '@/config/site';
+‏const MAX_BYTES = CONFIG.limits.maxImageSizeMB * 1024 * 1024;
+‏export async function uploadImage(file, folder = 'uploads') {
+‏  if (!file) return null;
+‏  if (file.size > MAX_BYTES) throw new Error('file_too_large');
+‏  const supabase = getSupabaseClient();
+‏  const ext = file.name.split('.').pop() || 'jpg';
+‏  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+‏  const { error } = await supabase.storage.from('bayti').upload(path, file, { cacheControl: '3600', upsert: false });
+‏  if (error) throw error;
+‏  const { data } = supabase.storage.from('bayti').getPublicUrl(path);
+‏  return data.publicUrl;
+}
+‏EOF
+
+‏cat > src/lib/slug.js << 'EOF'
+‏export function generateSlug(input) {
+‏  return String(input || '').trim().toLowerCase()
+‏    .replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+}
+‏EOF
+
+‏cat > src/lib/validation/auth.js << 'EOF'
+‏import { isValidYemeniPhone, normalizePhone } from '@/lib/auth/otp';
+‏export function validatePhone(input) {
+‏  const phone = normalizePhone(input);
+‏  if (!phone || !isValidYemeniPhone(phone)) return { ok: false, error: 'invalid_phone' };
+‏  return { ok: true, phone };
+}
+‏export function validateOtpCode(code) {
+‏  if (!/^\d{6}$/.test(String(code || ''))) return { ok: false, error: 'invalid_code' };
+‏  return { ok: true, code: String(code) };
+}
+‏EOF
+
+‏cat > src/lib/validation/store.js << 'EOF'
+‏import { CONFIG } from '@/config/site';
+‏import { isValidYemeniPhone, normalizePhone } from '@/lib/auth/otp';
+‏export function validateStoreInput(input) {
+‏  const errors = [];
+‏  const name = String(input?.name || '').trim();
+‏  const description = String(input?.description || '').trim();
+‏  const whatsapp = normalizePhone(String(input?.whatsapp_number || '').trim());
+‏  if (!name) errors.push('name_required');
+‏  if (name.length > CONFIG.limits.storeNameMaxLength) errors.push('name_too_long');
+‏  if (description.length > CONFIG.limits.descriptionMaxLength) errors.push('description_too_long');
+‏  if (!whatsapp || !isValidYemeniPhone(whatsapp)) errors.push('invalid_whatsapp');
+‏  return { ok: errors.length === 0, errors, data: { name, description, whatsapp_number: whatsapp } };
+}
+‏EOF
+
+‏cat > src/lib/validation/product.js << 'EOF'
+‏import { CONFIG } from '@/config/site';
+‏export function validateProductInput(input) {
+‏  const errors = [];
+‏  const name = String(input?.name || '').trim();
+‏  const description = String(input?.description || '').trim();
+‏  const price = Number(input?.price_yer);
+‏  if (!name) errors.push('name_required');
+‏  if (name.length > CONFIG.limits.productNameMaxLength) errors.push('name_too_long');
+‏  if (description.length > CONFIG.limits.descriptionMaxLength) errors.push('description_too_long');
+‏  if (!Number.isFinite(price) || price < 0) errors.push('invalid_price');
+‏  return { ok: errors.length === 0, errors, data: { name, description, price_yer: Math.round(price) } };
+}
+‏EOF
+
+‏# ======================== API ROUTES ========================
+‏cat > src/app/api/auth/send-otp/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { validatePhone } from '@/lib/validation/auth';
+‏import { createOtp } from '@/lib/auth/otp';
+‏import { checkRateLimit } from '@/lib/rateLimit';
+‏import crypto from 'crypto';
+‏export async function POST(request) {
+‏  const body = await request.json().catch(() => ({}));
+‏  const v = validatePhone(body.phone);
+‏  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+‏  const ip = request.headers.get('x-forwarded-for') || 'unknown';
+‏  const ipHash = crypto.createHash('sha256').update(ip + process.env.IP_SALT).digest('hex');
+‏  const allowed = await checkRateLimit(`otp:${v.phone}:${ipHash}`, 5, 60);
+‏  if (!allowed) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+‏  const { code } = await createOtp(v.phone);
+‏  if (process.env.OTP_DEV_MODE === 'true') console.log(`[OTP MOCK] ${v.phone} → ${code}`);
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > src/app/api/auth/verify-otp/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { cookies } from 'next/headers';
+‏import { validatePhone, validateOtpCode } from '@/lib/validation/auth';
+‏import { verifyOtp } from '@/lib/auth/otp';
+‏import { signToken, TOKEN_COOKIE } from '@/lib/auth/jwt';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏export async function POST(request) {
+‏  const body = await request.json().catch(() => ({}));
+‏  const p = validatePhone(body.phone);
+‏  if (!p.ok) return NextResponse.json({ error: p.error }, { status: 400 });
+‏  const c = validateOtpCode(body.code);
+‏  if (!c.ok) return NextResponse.json({ error: c.error }, { status: 400 });
+‏  const result = await verifyOtp(p.phone, c.code);
+‏  if (!result.ok) return NextResponse.json({ error: result.reason }, { status: 400 });
+‏  const admin = getAdminClient();
+‏  const { data: existing } = await admin.from('users')
+‏    .select('id, phone, name, avatar_url, role').eq('phone', p.phone).maybeSingle();
+‏  let user = existing;
+‏  if (!user) {
+‏    const { data: created, error } = await admin.from('users').insert({ phone: p.phone })
+‏      .select('id, phone, name, avatar_url, role').single();
+‏    if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏    user = created;
+  }
+‏  const token = await signToken({ sub: user.id, role: user.role });
+‏  const cookieStore = await cookies();
+‏  cookieStore.set(TOKEN_COOKIE, token, {
+‏    httpOnly: true, sameSite: 'lax',
+‏    secure: process.env.NODE_ENV === 'production',
+‏    path: '/', maxAge: 30 * 24 * 60 * 60,
+  });
+‏  return NextResponse.json({ user });
+}
+‏EOF
+
+‏cat > src/app/api/auth/me/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏export async function GET() {
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ user: null }, { status: 401 });
+‏  return NextResponse.json({ user });
+}
+‏EOF
+
+‏cat > 'src/app/api/contact/[storeId]/route.js' << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { cookies } from 'next/headers';
+‏import crypto from 'crypto';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { verifyToken, TOKEN_COOKIE } from '@/lib/auth/jwt';
+‏import { buildWaLink } from '@/lib/whatsapp';
+‏import { checkRateLimit } from '@/lib/rateLimit';
+‏import { CONFIG } from '@/config/site';
+‏export async function POST(request, { params }) {
+‏  const { storeId } = await params;
+‏  const cookieStore = await cookies();
+‏  const token = cookieStore.get(TOKEN_COOKIE)?.value;
+‏  const payload = token ? await verifyToken(token) : null;
+‏  if (!payload?.sub) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const ip = request.headers.get('x-forwarded-for') || 'unknown';
+‏  const ipHash = crypto.createHash('sha256').update(ip + process.env.IP_SALT).digest('hex');
+‏  const allowed = await checkRateLimit(`contact:${payload.sub}:${ipHash}`,
+‏    CONFIG.limits.contactRateLimit, CONFIG.limits.contactRateWindowSeconds);
+‏  if (!allowed) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+‏  const admin = getAdminClient();
+‏  const { data: store } = await admin.from('stores')
+‏    .select('whatsapp_number, status').eq('id', storeId).single();
+‏  if (!store || store.status !== 'published') {
+‏    return NextResponse.json({ error: 'not_found' }, { status: 404 });
+  }
+‏  const body = await request.json().catch(() => ({}));
+‏  await admin.from('contact_clicks').insert({
+‏    store_id: storeId, product_id: body.productId || null, user_id: payload.sub,
+‏    ip_hash: ipHash, user_agent: request.headers.get('user-agent'),
+  });
+‏  return NextResponse.json({ url: buildWaLink(store.whatsapp_number) });
+}
+‏EOF
+
+‏cat > src/app/api/stores/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏import { validateStoreInput } from '@/lib/validation/store';
+‏import { generateSlug } from '@/lib/slug';
+‏export async function GET(request) {
+‏  const admin = getAdminClient();
+‏  const { searchParams } = new URL(request.url);
+‏  const q = searchParams.get('q')?.trim();
+‏  const category = searchParams.get('category');
+‏  const limit = Math.min(Number(searchParams.get('limit') || 24), 60);
+‏  const offset = Number(searchParams.get('offset') || 0);
+‏  let query = admin.from('stores_public')
+‏    .select('id, name, slug, description, cover_url, avatar_url, category_id, is_verified, is_new, rating_avg, rating_count, created_at')
+‏    .order('is_verified', { ascending: false }).order('created_at', { ascending: false })
+‏    .range(offset, offset + limit - 1);
+‏  if (q) query = query.ilike('name', `%${q}%`);
+‏  if (category) query = query.eq('category_id', category);
+‏  const { data, error } = await query;
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ stores: data });
+}
+‏export async function POST(request) {
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const body = await request.json().catch(() => ({}));
+‏  const v = validateStoreInput(body);
+‏  if (!v.ok) return NextResponse.json({ error: 'invalid', details: v.errors }, { status: 400 });
+‏  const admin = getAdminClient();
+‏  const baseSlug = generateSlug(v.data.name) || 'store';
+‏  const slug = `${baseSlug}-${Date.now().toString(36)}`;
+‏  const { data, error } = await admin.from('stores').insert({
+‏    owner_id: user.id, name: v.data.name, slug,
+‏    description: v.data.description || null,
+‏    whatsapp_number: v.data.whatsapp_number,
+‏    category_id: body.category_id || null,
+‏    cover_url: body.cover_url || null,
+‏    avatar_url: body.avatar_url || null,
+‏    status: 'pending',
+‏  }).select('id, name, slug, status').single();
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ store: data });
+}
+‏EOF
+
+‏cat > 'src/app/api/stores/[id]/route.js' << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏export async function GET(request, { params }) {
+‏  const { id } = await params;
+‏  const admin = getAdminClient();
+‏  const { data: store, error } = await admin.from('stores_public').select('*').eq('id', id).single();
+‏  if (error || !store) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+‏  const { data: products } = await admin.from('products')
+‏    .select('id, name, price_yer, image_url, is_active, created_at')
+‏    .eq('store_id', id).eq('is_active', true)
+‏    .order('created_at', { ascending: false }).limit(24);
+‏  return NextResponse.json({ store, products: products || [] });
+}
+‏export async function PATCH(request, { params }) {
+‏  const { id } = await params;
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const admin = getAdminClient();
+‏  const { data: store } = await admin.from('stores').select('owner_id').eq('id', id).single();
+‏  if (!store || store.owner_id !== user.id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+‏  const body = await request.json().catch(() => ({}));
+‏  const allowed = ['name', 'description', 'cover_url', 'avatar_url', 'category_id'];
+‏  const patch = {};
+‏  for (const k of allowed) if (k in body) patch[k] = body[k];
+‏  const { data, error } = await admin.from('stores').update(patch).eq('id', id).select().single();
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ store: data });
+}
+‏EOF
+
+‏cat > src/app/api/products/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏import { validateProductInput } from '@/lib/validation/product';
+‏export async function POST(request) {
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const body = await request.json().catch(() => ({}));
+‏  const v = validateProductInput(body);
+‏  if (!v.ok) return NextResponse.json({ error: 'invalid', details: v.errors }, { status: 400 });
+‏  const admin = getAdminClient();
+‏  const { data: store } = await admin.from('stores').select('id, owner_id').eq('id', body.store_id).single();
+‏  if (!store || store.owner_id !== user.id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+‏  const { data, error } = await admin.from('products').insert({
+‏    store_id: store.id, name: v.data.name,
+‏    description: v.data.description || null,
+‏    price_yer: v.data.price_yer,
+‏    image_url: body.image_url || null,
+‏    category_id: body.category_id || null,
+‏    is_active: true,
+‏  }).select('*').single();
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ product: data });
+}
+‏EOF
+
+‏cat > 'src/app/api/products/[id]/route.js' << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏export async function GET(request, { params }) {
+‏  const { id } = await params;
+‏  const admin = getAdminClient();
+‏  const { data, error } = await admin.from('products')
+‏    .select('id, store_id, name, description, price_yer, image_url, category_id, is_active, created_at')
+‏    .eq('id', id).eq('is_active', true).single();
+‏  if (error || !data) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+‏  return NextResponse.json({ product: data });
+}
+‏export async function DELETE(request, { params }) {
+‏  const { id } = await params;
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const admin = getAdminClient();
+‏  const { data: p } = await admin.from('products').select('store_id, stores(owner_id)').eq('id', id).single();
+‏  if (!p || p.stores?.owner_id !== user.id) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+‏  await admin.from('products').update({ is_active: false }).eq('id', id);
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > src/app/api/reviews/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏export async function POST(request) {
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const body = await request.json().catch(() => ({}));
+‏  const rating = Number(body.rating);
+‏  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+‏    return NextResponse.json({ error: 'invalid_rating' }, { status: 400 });
+  }
+‏  if (!body.store_id) return NextResponse.json({ error: 'store_required' }, { status: 400 });
+‏  const admin = getAdminClient();
+‏  const { error } = await admin.from('reviews').insert({
+‏    store_id: body.store_id, product_id: body.product_id || null,
+‏    user_id: user.id, rating, comment: body.comment || null,
+  });
+‏  if (error) {
+‏    if (error.code === '23505') return NextResponse.json({ error: 'already_reviewed' }, { status: 409 });
+‏    return NextResponse.json({ error: 'server_error' }, { status: 500 });
+  }
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > src/app/api/reports/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { getSessionUser } from '@/lib/auth/session';
+‏export async function POST(request) {
+‏  const user = await getSessionUser();
+‏  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+‏  const body = await request.json().catch(() => ({}));
+‏  if (!body.reason) return NextResponse.json({ error: 'reason_required' }, { status: 400 });
+‏  const admin = getAdminClient();
+‏  const { error } = await admin.from('reports').insert({
+‏    reporter_id: user.id, store_id: body.store_id || null,
+‏    product_id: body.product_id || null,
+‏    reason: body.reason, details: body.details || null,
+  });
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > src/app/api/admin/stores/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { requireAdmin } from '@/lib/auth/session';
+‏export async function GET(request) {
+‏  await requireAdmin();
+‏  const { searchParams } = new URL(request.url);
+‏  const status = searchParams.get('status');
+‏  const admin = getAdminClient();
+‏  let q = admin.from('stores')
+‏    .select('id, name, slug, status, owner_id, category_id, created_at, rejection_reason')
+‏    .order('created_at', { ascending: false }).limit(100);
+‏  if (status) q = q.eq('status', status);
+‏  const { data, error } = await q;
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ stores: data });
+}
+‏EOF
+
+‏cat > 'src/app/api/admin/stores/[id]/approve/route.js' << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { requireAdmin } from '@/lib/auth/session';
+‏export async function POST(request, { params }) {
+‏  await requireAdmin();
+‏  const { id } = await params;
+‏  const admin = getAdminClient();
+‏  const { error } = await admin.from('stores')
+‏    .update({ status: 'published', rejection_reason: null }).eq('id', id);
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > 'src/app/api/admin/stores/[id]/reject/route.js' << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { requireAdmin } from '@/lib/auth/session';
+‏export async function POST(request, { params }) {
+‏  await requireAdmin();
+‏  const { id } = await params;
+‏  const body = await request.json().catch(() => ({}));
+‏  const admin = getAdminClient();
+‏  const { error } = await admin.from('stores')
+‏    .update({ status: 'rejected', rejection_reason: body.reason || null }).eq('id', id);
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > src/app/api/admin/reports/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { requireAdmin } from '@/lib/auth/session';
+‏export async function GET() {
+‏  await requireAdmin();
+‏  const admin = getAdminClient();
+‏  const { data, error } = await admin.from('reports').select('*')
+‏    .order('created_at', { ascending: false }).limit(100);
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ reports: data });
+}
+‏export async function PATCH(request) {
+‏  const adminUser = await requireAdmin();
+‏  const body = await request.json().catch(() => ({}));
+‏  const admin = getAdminClient();
+‏  const patch = {
+‏    status: body.status || 'resolved',
+‏    resolved_by: adminUser.id,
+‏    resolved_at: new Date().toISOString(),
+  };
+‏  const { error } = await admin.from('reports').update(patch).eq('id', body.id);
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏cat > src/app/api/admin/categories/route.js << 'EOF'
+‏import { NextResponse } from 'next/server';
+‏import { getAdminClient } from '@/lib/supabase/admin';
+‏import { requireAdmin } from '@/lib/auth/session';
+‏import { generateSlug } from '@/lib/slug';
+‏export async function GET() {
+‏  const admin = getAdminClient();
+‏  const { data, error } = await admin.from('categories').select('*')
+‏    .order('sort_order', { ascending: true });
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ categories: data });
+}
+‏export async function POST(request) {
+‏  await requireAdmin();
+‏  const body = await request.json().catch(() => ({}));
+‏  if (!body.name_ar) return NextResponse.json({ error: 'name_required' }, { status: 400 });
+‏  const slug = body.slug || generateSlug(body.name_ar);
+‏  const admin = getAdminClient();
+‏  const { data, error } = await admin.from('categories').insert({
+‏    slug, name_ar: body.name_ar, name_en: body.name_en || null,
+‏    icon: body.icon || null, sort_order: body.sort_order || 0,
+‏    is_active: body.is_active !== false,
+‏  }).select().single();
+‏  if (error) return NextResponse.json({ error: 'server_error' }, { status: 500 });
+‏  return NextResponse.json({ category: data });
+}
+‏export async function DELETE(request) {
+‏  await requireAdmin();
+‏  const { searchParams } = new URL(request.url);
+‏  const id = searchParams.get('id');
+‏  if (!id) return NextResponse.json({ error: 'id_required' }, { status: 400 });
+‏  const admin = getAdminClient();
+‏  await admin.from('categories').delete().eq('id', id);
+‏  return NextResponse.json({ ok: true });
+}
+‏EOF
+
+‏echo "✅ Part 1 done — backend files created in ./bayti"
+‏echo "👉 Next: run setup-part2.sh (pages + components)"
