@@ -1,0 +1,15 @@
+# 1. شغّل الجزء الأول
+‏bash setup-part1.sh
+
+# 2. لما أرسل لك الجزء الثاني، احفظه كـ setup-part2.sh ونفّذه
+‏bash setup-part2.sh
+
+# 3. ثبّت الحزم
+‏cd bayti && npm install
+
+# 4. جهّز متغيرات البيئة
+‏cp .env.example .env.local
+# املأ القيم من Supabase
+
+# 5. شغّل
+‏npm run dev
