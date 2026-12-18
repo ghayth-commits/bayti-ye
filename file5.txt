@@ -1,0 +1,23 @@
+---
+
+## 🚀 كيف تشغّل كل شيء
+
+من المجلد اللي فيه السكربتين:
+
+‏```bash
+# 1. أنشئ المشروع (الجزء الأول — الإعدادات + lib + API)
+‏bash setup-part1.sh
+
+# 2. أضف الصفحات والمكونات (الجزء الثاني)
+‏bash setup-part2.sh
+
+# 3. ثبّت الحزم
+‏cd bayti
+‏npm install
+
+# 4. جهّز متغيرات البيئة
+‏cp .env.example .env.local
+# املأ القيم من Supabase (Project Settings → API)
+
+# 5. شغّل
+‏npm run dev
