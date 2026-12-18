@@ -1,0 +1,2 @@
+-- نفّذها في Supabase SQL Editor
+‏update users set role = 'admin' where phone = '9677XXXXXXXX';
