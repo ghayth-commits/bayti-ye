@@ -1,0 +1,9 @@
+‏cd bayti
+‏git init
+‏git add .
+‏git commit -m "Initial: Bayti MVP"
+‏git branch -M main
+
+# أنشئ مستودعاً فارغاً على github.com/new (بدون README)
+‏git remote add origin https://github.com/USERNAME/bayti.git
+‏git push -u origin main
